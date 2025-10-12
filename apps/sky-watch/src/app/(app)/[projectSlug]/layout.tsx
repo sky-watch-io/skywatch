@@ -1,4 +1,5 @@
 import { getProject } from "@/app/actions/project";
+import { getSignedTokenForScript } from "@/app/actions/signedTokens"
 
 interface ProjectLayoutProps {
     children: React.ReactNode;
@@ -7,7 +8,8 @@ interface ProjectLayoutProps {
 
 export default async function ProjectLayout({ children, params }: ProjectLayoutProps) {
     const { projectSlug } = await params;
-    const { hasData, id } = (await getProject(projectSlug))[0]
+    const { hasData, id, domain } = (await getProject(projectSlug))[0]
+    const scriptToken = await getSignedTokenForScript(id, domain!)
     return (
         <div>
             {hasData ? children : (
@@ -22,8 +24,8 @@ export default async function ProjectLayout({ children, params }: ProjectLayoutP
                         Copy and paste the following snippet into the <code>&lt;head&gt;</code> tag of your website’s HTML.
                     </p>
                     <div className="bg-primary text-primary-content p-4 rounded text-xs">
-                        <code>
-                            {`<script src="https://recorder.sky-watch.workers.dev" data-project="${id}"></script>`}
+                        <code className="break-words">
+                            {`<script src="https://recorder.sky-watch.workers.dev" data-token="${scriptToken}"></script>`}
                         </code>
                     </div>
                     <div className="divider"></div>
