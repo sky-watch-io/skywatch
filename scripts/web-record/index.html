@@ -96,6 +96,8 @@
     <div class="info">
       <h3>Recording Information:</h3>
       <p><strong>Session ID:</strong> <span id="sessionId">Loading...</span></p>
+      <p><strong>Session Status:</strong> <span id="sessionStatus">Loading...</span></p>
+      <p><strong>Time Remaining:</strong> <span id="timeRemaining">Loading...</span></p>
       <p><strong>Ingestion Endpoint:</strong> <span id="endpoint">Loading...</span></p>
       <p><strong>Events Recorded:</strong> <span id="eventCount">0</span></p>
     </div>
@@ -124,21 +126,72 @@
       <li>All user interactions (clicks, typing, scrolling) are captured</li>
       <li>DOM changes and mutations are recorded</li>
       <li>Data is sent to the configured ingestion endpoint</li>
-      <li>Session persists across page reloads</li>
+      <li>Session persists across page reloads within the same browser tab</li>
+      <li>Sessions strictly expire after 15 minutes from creation</li>
+      <li>Recording automatically stops and restarts with new session when expired</li>
     </ul>
   </div>
 
   <script>
     let eventCounter = 0;
+    let sessionUpdateInterval;
 
     // Update UI elements
     function updateUI() {
-      const sessionId = sessionStorage.getItem('rrweb_session_id') || 'Not set';
+      const sessionId = sessionStorage.getItem('sky_watch_session_id') || 'Not set';
+      const sessionTimestamp = sessionStorage.getItem('sky_watch_session_timestamp');
+
       document.getElementById('sessionId').textContent = sessionId;
+
+      // Calculate session status and time remaining
+      if (sessionTimestamp) {
+        const timestamp = parseInt(sessionTimestamp, 10);
+        const now = Date.now();
+        const sessionAge = now - timestamp;
+        const SESSION_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
+        const timeRemaining = Math.max(0, SESSION_TIMEOUT_MS - sessionAge);
+
+        if (sessionAge < SESSION_TIMEOUT_MS) {
+          document.getElementById('sessionStatus').textContent = 'Active';
+          document.getElementById('sessionStatus').style.color = '#155724';
+          document.getElementById('timeRemaining').textContent = formatTime(timeRemaining);
+          document.getElementById('timeRemaining').style.color = '#155724';
+        } else {
+          document.getElementById('sessionStatus').textContent = 'Expired';
+          document.getElementById('sessionStatus').style.color = '#721c24';
+          document.getElementById('timeRemaining').textContent = 'Expired';
+          document.getElementById('timeRemaining').style.color = '#721c24';
+        }
+      } else {
+        document.getElementById('sessionStatus').textContent = 'No Session';
+        document.getElementById('sessionStatus').style.color = '#6c757d';
+        document.getElementById('timeRemaining').textContent = 'N/A';
+        document.getElementById('timeRemaining').style.color = '#6c757d';
+      }
 
       // Try to get endpoint from environment or use default
       const endpoint = window.INGESTION_SERVER_ENDPOINT || 'http://localhost:8787';
       document.getElementById('endpoint').textContent = endpoint;
+    }
+
+    function formatTime(milliseconds) {
+      const minutes = Math.floor(milliseconds / 60000);
+      const seconds = Math.floor((milliseconds % 60000) / 1000);
+      return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+    }
+
+    function startSessionMonitoring() {
+      // Update UI immediately
+      updateUI();
+
+      // Update every second
+      sessionUpdateInterval = setInterval(updateUI, 1000);
+    }
+
+    function stopSessionMonitoring() {
+      if (sessionUpdateInterval) {
+        clearInterval(sessionUpdateInterval);
+      }
     }
 
     function updateEventCount() {
@@ -157,17 +210,13 @@
       document.getElementById('testTextarea').dispatchEvent(new Event('input'));
     }
 
-    // Initialize UI
-    updateUI();
+    // Initialize UI and start monitoring
+    startSessionMonitoring();
 
-    // Override console.log to track events
-    const originalLog = console.log;
-    console.log = function (...args) {
-      if (args[0] && args[0].includes && args[0].includes('Recorded event:')) {
-        updateEventCount();
-      }
-      originalLog.apply(console, args);
-    };
+    // Track events through DOM events instead of console logs
+    document.addEventListener('rrweb-record', () => {
+      updateEventCount();
+    });
 
     // Add some interactive elements that change over time
     setInterval(() => {
@@ -178,6 +227,8 @@
     }, 3000);
   </script>
 
+  <!-- <script src="./dist/index.js"
+    data-token="eyJhbGciOiJIUzI1NiJ9.eyJwcm9qZWN0SWQiOiI2ODJkYzZlZS0zMjUwLTRlYzItOTc2ZS1mYzZkNDE3MTc1NmQiLCJzdWIiOiI2ODJkYzZlZS0zMjUwLTRlYzItOTc2ZS1mYzZkNDE3MTc1NmQiLCJpYXQiOjE3NjAyNDM0NjUsImF1ZCI6InNreS13YXRjaC5pbyJ9.DqPBGMZFn-TFl0GvEjXDTsSvFnkOxw9Lrfhx6hMx7t4"></script> -->
   <script type="module" src="/src/main.ts"></script>
 </body>
 
