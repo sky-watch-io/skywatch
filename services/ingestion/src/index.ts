@@ -1,14 +1,31 @@
 import { Hono } from 'hono'
+import { cors } from 'hono/cors'
+import type { eventWithTime } from '@rrweb/types';
+
+type RequestData = {
+  events: eventWithTime[],
+  sessionId: string
+}
 
 const app = new Hono<{ Bindings: CloudflareBindings }>()
 
+app.use('/*', cors())
 app.post('/', async (c) => {
   try {
-    // Get data from query parameters or request body
-    const data = await c.req.json().catch(() => ({}))
 
-    // Send data to the pipeline stream
-    await c.env.SKYWATCH_INGESTION_PIPELINE_STREAM.send(data)
+    if (c.req.raw.body) {
+      const decompressionStream = new DecompressionStream('gzip')
+      const decompressedStream = c.req.raw.body.pipeThrough(decompressionStream)
+      const data: RequestData = await new Response(decompressedStream).json()
+      // Send data to the pipeline stream
+      await c.env.SKYWATCH_INGESTION_PIPELINE_STREAM.send(data.events.map(event => ({
+        project_id: "test_id",
+        session_id: data.sessionId,
+        timestamp: event.timestamp,
+        event_type: event.type,
+        event_data: event
+      })))
+    }
 
     return c.json({
       success: true,
